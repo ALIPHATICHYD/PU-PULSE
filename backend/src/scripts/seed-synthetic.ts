@@ -105,3 +105,4 @@ seedSyntheticData().catch(async (err) => {
   await disconnectDatabase().catch(() => {});
   process.exit(1);
 });
+

@@ -33,3 +33,4 @@ export const ElectionResultModel = mongoose.model<IElectionResult>(
   'ElectionResult',
   electionResultSchema
 );
+

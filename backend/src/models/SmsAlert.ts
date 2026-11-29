@@ -55,3 +55,4 @@ const smsAlertSchema = new Schema<ISmsAlert>(
 );
 
 export const SmsAlertModel = mongoose.model<ISmsAlert>('SmsAlert', smsAlertSchema);
+

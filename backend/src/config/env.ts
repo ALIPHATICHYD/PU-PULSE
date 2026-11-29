@@ -9,7 +9,9 @@ dotenv.config({ path: path.resolve(__dirname, '../../.env') });
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   BACKEND_PORT: z.coerce.number().int().positive().default(4000),
-  FRONTEND_URL: z.string().url().default('http://localhost:8000'),
+  FRONTEND_URL: z.string().min(1).default('http://localhost:8000'),
+  CORS_ORIGINS: z.string().optional().default(''),
+  CORS_ALLOW_VERCEL_PREVIEWS: z.string().optional().default('true'),
   MONGODB_URI: z.string().min(1, 'MONGODB_URI is required'),
   JWT_SECRET: z.string().min(16, 'JWT_SECRET must be at least 16 characters'),
   JWT_TRAINING_EXPIRES_IN: z.string().default('12h'),

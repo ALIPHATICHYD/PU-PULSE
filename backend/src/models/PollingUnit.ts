@@ -32,3 +32,4 @@ const pollingUnitSchema = new Schema<IPollingUnit>(
 );
 
 export const PollingUnitModel = mongoose.model<IPollingUnit>('PollingUnit', pollingUnitSchema);
+

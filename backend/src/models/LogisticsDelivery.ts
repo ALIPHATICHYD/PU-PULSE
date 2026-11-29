@@ -29,3 +29,4 @@ export const LogisticsDeliveryModel = mongoose.model<ILogisticsDelivery>(
   'LogisticsDelivery',
   logisticsDeliverySchema
 );
+
