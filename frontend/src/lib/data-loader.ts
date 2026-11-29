@@ -10,10 +10,16 @@ function toBool(val: string): boolean {
   return String(val).trim().toLowerCase() === 'true';
 }
 
+function resolveDataFile(filename: string): string {
+  const localPath = path.join(process.cwd(), 'data', 'synthetic', filename);
+  if (fs.existsSync(localPath)) return localPath;
+  return path.join(process.cwd(), '..', 'data', 'synthetic', filename);
+}
+
 export function getPollingUnits(): PollingUnit[] {
   if (cachedPUs) return cachedPUs;
 
-  const filePath = path.join(process.cwd(), 'data', 'synthetic', 'polling_units_synthetic.csv');
+  const filePath = resolveDataFile('polling_units_synthetic.csv');
   const raw = fs.readFileSync(filePath, 'utf-8');
   const records = parse(raw, {
   columns: true,
@@ -46,7 +52,7 @@ export function getPollingUnitById(puId: string): PollingUnit | null {
 export function getLogisticsDeliveries(): LogisticsDelivery[] {
   if (cachedLogistics) return cachedLogistics;
 
-  const filePath = path.join(process.cwd(), 'data', 'synthetic', 'logistics_deliveries_synthetic.csv');
+  const filePath = resolveDataFile('logistics_deliveries_synthetic.csv');
   const raw = fs.readFileSync(filePath, 'utf-8');
   const records = parse(raw, {
   columns: true,
@@ -85,7 +91,7 @@ let cachedResults: SyntheticResultRow[] | null = null;
 export function getSyntheticResults(): SyntheticResultRow[] {
   if (cachedResults) return cachedResults;
 
-  const filePath = path.join(process.cwd(), 'data', 'synthetic', 'results_synthetic.csv');
+  const filePath = resolveDataFile('results_synthetic.csv');
   const raw = fs.readFileSync(filePath, 'utf-8');
   const records = parse(raw, {
     columns: true,
