@@ -15,6 +15,12 @@ import {
   Users,
   WifiOff,
 } from 'lucide-react';
+import {
+  getAuthHeaders,
+  getOperationsEndpoint,
+  getStoredSession,
+  isDemoMode,
+} from '@/lib/api-client';
 
 interface LogisticsItem {
   id: string;
@@ -99,14 +105,29 @@ export default function WardDashboardPage() {
   const [puFilter, setPuFilter] = useState('');
 
   useEffect(() => {
-    const saved = localStorage.getItem(SESSION_KEY);
-    if (saved) {
-      try {
-        setSession(JSON.parse(saved));
-      } catch {}
+    const authSession = getStoredSession();
+    if (
+      authSession &&
+      (authSession.role === 'ADMIN' ||
+        authSession.role === 'SUPERVISOR' ||
+        authSession.role === 'RATECH')
+    ) {
+      setSession({
+        role: authSession.role === 'RATECH' ? 'RATECH' : 'SPO',
+        wardCode: authSession.user?.wardCode || 'Benue L1-W1',
+      });
+    } else {
+      const saved = localStorage.getItem(SESSION_KEY);
+      if (saved) {
+        try {
+          setSession(JSON.parse(saved));
+        } catch {}
+      }
     }
 
-    fetch('/v1/logistics/predict')
+    const headers = getAuthHeaders();
+
+    fetch(getOperationsEndpoint('/logistics/predict'), { headers })
       .then((r) => r.json())
       .then((d) => {
         if (Array.isArray(d.predictions)) {
@@ -116,7 +137,7 @@ export default function WardDashboardPage() {
       })
       .catch(() => {});
 
-    fetch('/v1/anomalies/explain')
+    fetch(getOperationsEndpoint('/anomalies/explain'), { headers })
       .then((r) => r.json())
       .then((d) => {
         if (Array.isArray(d.flagged)) {
@@ -158,9 +179,9 @@ export default function WardDashboardPage() {
     setSmsError('');
     if (!smsInput.trim()) return;
 
-    const res = await fetch('/v1/sms/ingest', {
+    const res = await fetch(getOperationsEndpoint('/sms/ingest'), {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: getAuthHeaders(),
       body: JSON.stringify({ sms: smsInput }),
     });
     const data = await res.json();
@@ -255,8 +276,17 @@ export default function WardDashboardPage() {
             onClick={handleDemoLogin}
             className="w-full bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold py-2.5 rounded-lg border border-slate-700"
           >
-            1-Click Judge Demo Login (RATECH • Benue L1-W1)
+            1-Click Demo Login (RATECH • Benue L1-W1)
           </button>
+
+          <div className="flex items-center justify-between text-[11px] text-slate-400 pt-1">
+            <Link href="/login" className="text-emerald-400 hover:underline">
+              Training Mode Email Login →
+            </Link>
+            <span className="uppercase font-semibold text-slate-500">
+              {isDemoMode() ? 'Demo Mode' : 'Live Backend'}
+            </span>
+          </div>
         </div>
       </main>
     );

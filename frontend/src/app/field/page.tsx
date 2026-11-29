@@ -24,6 +24,13 @@ import {
   OfflineTriageOutput,
   runOfflineTriage,
 } from '@/lib/offline-guide';
+import {
+  getAuthHeaders,
+  getOperationsEndpoint,
+  getStoredSession,
+  isDemoMode,
+  redeemActivationCode,
+} from '@/lib/api-client';
 
 const PU_CACHE_KEY = 'populse_cached_pus_v1';
 const OUTBOX_KEY = 'populse_offline_outbox_v1';
@@ -36,8 +43,8 @@ export default function FieldCopilotPage() {
 
   const [pus, setPus] = useState<PollingUnit[]>([]);
   const [lockedPuId, setLockedPuId] = useState<string | null>(null);
-  const [pinPuInput, setPinPuInput] = useState<string>('SIM-00002');
-  const [pinCode, setPinCode] = useState<string>('');
+  const [activationCodeInput, setActivationCodeInput] = useState<string>('');
+  const [activating, setActivating] = useState<boolean>(false);
   const [lockError, setLockError] = useState<string>('');
 
   const [incidentText, setIncidentText] = useState<string>('');
@@ -59,7 +66,15 @@ export default function FieldCopilotPage() {
     }
 
     const savedLock = localStorage.getItem(LOCKED_PU_KEY);
-    if (savedLock) setLockedPuId(savedLock);
+    if (savedLock) {
+      setLockedPuId(savedLock);
+    } else {
+      const authSession = getStoredSession();
+      if (authSession?.mapping?.puId) {
+        setLockedPuId(authSession.mapping.puId);
+        localStorage.setItem(LOCKED_PU_KEY, authSession.mapping.puId);
+      }
+    }
 
     const savedOutbox = localStorage.getItem(OUTBOX_KEY);
     if (savedOutbox) {
@@ -75,7 +90,7 @@ export default function FieldCopilotPage() {
       } catch {}
     }
 
-    fetch('/v1/polling-units')
+    fetch(getOperationsEndpoint('/polling-units'), { headers: getAuthHeaders() })
       .then((res) => res.json())
       .then((data) => {
         if (Array.isArray(data.units)) {
@@ -96,21 +111,28 @@ export default function FieldCopilotPage() {
       ? pus.find((u) => u.pu_id.toUpperCase() === lockedPuId.toUpperCase()) || null
       : null;
 
-  function handleLockPu(e: React.FormEvent) {
+  async function handleRedeemActivationCode(e: React.FormEvent) {
     e.preventDefault();
     setLockError('');
-    const formatted = pinPuInput.trim().toUpperCase();
-    if (!formatted.startsWith('SIM-')) {
-      setLockError('Enter a valid synthetic PU Code (e.g. SIM-00002).');
+    const code = activationCodeInput.trim().toUpperCase();
+    if (!code) {
+      setLockError('Enter your one-time Election Day activation code (e.g. PU-XXXX-XXXX).');
       return;
     }
-    if (pinCode.trim() !== '2027') {
-      setLockError('Invalid RAC Provisioning PIN. Use demo PIN: 2027');
-      return;
+    setActivating(true);
+    try {
+      const deviceId =
+        typeof navigator !== 'undefined' ? navigator.userAgent.slice(0, 60) : 'field-pwa';
+      const session = await redeemActivationCode(code, deviceId);
+      const puId = session.mapping?.puId || 'SIM-00002';
+      setLockedPuId(puId);
+      localStorage.setItem(LOCKED_PU_KEY, puId);
+      setActivationCodeInput('');
+    } catch (err) {
+      setLockError(err instanceof Error ? err.message : 'Activation code redemption failed.');
+    } finally {
+      setActivating(false);
     }
-    setLockedPuId(formatted);
-    localStorage.setItem(LOCKED_PU_KEY, formatted);
-    setPinCode('');
   }
 
   function handleDemoLock() {
@@ -141,9 +163,9 @@ export default function FieldCopilotPage() {
     for (let i = 0; i < updated.length; i++) {
       if (!updated[i].synced) {
         try {
-          const res = await fetch('/v1/triage', {
+          const res = await fetch(getOperationsEndpoint('/triage'), {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: getAuthHeaders(),
             body: JSON.stringify({
               text: `[SYNCED] ${updated[i].issue_code}: ${updated[i].explanation}`,
               pu_id: lockedPuId || 'SIM-00002',
@@ -252,40 +274,43 @@ export default function FieldCopilotPage() {
             <section className="bg-slate-900 border border-amber-500/40 rounded-xl p-5 space-y-4">
               <div className="flex items-center gap-2 text-amber-300 text-xs font-bold uppercase tracking-wider">
                 <Lock className="w-4 h-4" />
-                BVAS-Style RAC Provisioning Required
+                Election Day One-Time PU Activation
               </div>
               <p className="text-xs text-slate-400">
-                Before Election Day deployment, lock this device to its assigned Polling Unit so all 2G SMS escalations carry the verified PU ID. Demo PIN: <strong className="text-emerald-300">2027</strong>.
+                Enter the single-use activation code issued by your Admin or Ward Supervisor to map and lock this device to your Polling Unit.
+                {isDemoMode() && (
+                  <>
+                    {' '}Demo codes: <strong className="text-emerald-300 font-mono">PU-DEMO-0002</strong> or{' '}
+                    <strong className="text-emerald-300 font-mono">PU-DEMO-0005</strong>.
+                  </>
+                )}
               </p>
-              <form onSubmit={handleLockPu} className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <form onSubmit={handleRedeemActivationCode} className="flex flex-col sm:flex-row gap-2">
                 <input
                   type="text"
-                  value={pinPuInput}
-                  onChange={(e) => setPinPuInput(e.target.value)}
-                  placeholder="PU ID (e.g. SIM-00002)"
-                  className="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white"
-                />
-                <input
-                  type="password"
-                  value={pinCode}
-                  onChange={(e) => setPinCode(e.target.value)}
-                  placeholder="RAC PIN (2027)"
-                  className="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white"
+                  value={activationCodeInput}
+                  onChange={(e) => setActivationCodeInput(e.target.value)}
+                  placeholder="Activation Code (e.g. PU-XXXX-XXXX)"
+                  className="flex-1 bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs font-mono uppercase text-white"
                 />
                 <button
                   type="submit"
-                  className="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold py-2 rounded-lg"
+                  disabled={activating}
+                  className="bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-semibold px-4 py-2 rounded-lg"
                 >
-                  Lock Polling Unit
+                  {activating ? 'Activating...' : 'Activate & Lock PU'}
                 </button>
               </form>
               {lockError && <p className="text-xs text-rose-400">{lockError}</p>}
-              <button
-                onClick={handleDemoLock}
-                className="w-full bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold py-2 rounded-lg border border-slate-700"
-              >
-                1-Click Judge Demo Lock (SIM-00002 • Rural / No Internet)
-              </button>
+              {isDemoMode() && (
+                <button
+                  type="button"
+                  onClick={handleDemoLock}
+                  className="w-full bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold py-2 rounded-lg border border-slate-700"
+                >
+                  1-Click Demo Lock (SIM-00002 • Rural / No Internet)
+                </button>
+              )}
             </section>
           ) : (
             <section className="bg-slate-900 border border-slate-800 rounded-xl p-4 space-y-3">
